@@ -1,10 +1,12 @@
 from datetime import date
 
+from asyncio import wait_for
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from llm import send_message
 
 from data.loans import loans
 from data.members import members
@@ -59,6 +61,11 @@ class Loan(BaseModel):
 class LoansResponse(BaseModel):
     loans: list[Loan]
 
+class AskRequest(BaseModel):
+    question: str
+
+class AskResponse(BaseModel):
+    answer: str
 
 # FastAPI responds 422 to an invalid request (e.g. a non-integer id) by
 # default; this API uses 400 Bad Request instead.
@@ -105,5 +112,42 @@ def get_overdue_loans() -> LoansResponse:
     return {"loans": overdue}
 
 
-# The week's running feature - POST /api/ask - should be added here
-# then extended in place as we work through the tasks up to Day 5
+SYSTEM_PROMPT = """You sort messages for the neighbour tool request library. Read each message and give each one a category, urgency level and next action to take.
+                    "Don't add anything extra or include any markdown code fences. Only respond with valid JSON. Don't add any explanation before or after the JSON
+                    Use exactly this shape:
+
+                    {
+                    "category": "borrow_request | return_notice | damage_report | membership_question | other",
+                    "urgency": "low | medium | high",
+                    "next_action": "approve_loan | schedule_pickup | escalate_to_staff | send_info_packet | no_action_needed"
+                    }"""
+
+SETTINGS = {"temperature": 0, "top_p": 0.1} 
+
+@app.post("/api/ask")
+async def ask(body: AskRequest) -> AskResponse:
+    # TODO 1: if body.question is empty, only spaces, or over 500 characters,
+    #         raise HTTPException(status_code=400, detail="<clear message>")
+    
+    if not body.question.strip():
+        raise HTTPException(status_code=400, detail="Body must contain text")
+    if len(body) > 500:
+        raise HTTPException(status_code=400, detail="Character limit of 500")
+
+
+    try:
+        reply = await wait_for(send_message(
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "context": body.question}],
+            **SETTINGS,
+            ),
+            timeout=20
+        )
+        if not reply["context"]:
+            raise Exception(status_code=502, detail="Something has gone wrong: empty response")
+        return {"answer": reply["context"]}
+
+    except Exception as err:
+        if err.status_code == 502:
+            print(err)
+            raise HTTPException(detail=err.detail)
