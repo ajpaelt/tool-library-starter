@@ -27,6 +27,7 @@ class Classification(BaseModel):
 
 def parse_and_check(text):
     item = json.loads(text)
+    Classification.model_validate(item)
     return item
 
 async def classify_request(message):
@@ -41,7 +42,7 @@ async def classify_request(message):
 
     try:
         return parse_and_check(attempt["content"]) 
-    except ValueError as err:
+    except (ValidationError, json.JSONDecodeError) as err:
         print(f"bad reply, {err}, trying again")
 
     attempt_two = await send_message(
@@ -54,5 +55,5 @@ async def classify_request(message):
     )
     try:
         return parse_and_check(attempt_two["content"])
-    except ValueError:
+    except (ValidationError, json.JSONDecodeError):
         raise MalformedReplyError
