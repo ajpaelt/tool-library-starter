@@ -1,16 +1,16 @@
 from datetime import date
 
-from asyncio import wait_for
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from llm import send_message
 
 from data.loans import loans
 from data.members import members
 from data.tools import tools
+from llm import send_message
+from llm_errors import MalformedReplyError, to_http_error, with_timeout
 
 load_dotenv()
 
@@ -61,11 +61,14 @@ class Loan(BaseModel):
 class LoansResponse(BaseModel):
     loans: list[Loan]
 
+
 class AskRequest(BaseModel):
     question: str
 
+
 class AskResponse(BaseModel):
     answer: str
+
 
 # FastAPI responds 422 to an invalid request (e.g. a non-integer id) by
 # default; this API uses 400 Bad Request instead.
@@ -112,42 +115,48 @@ def get_overdue_loans() -> LoansResponse:
     return {"loans": overdue}
 
 
-SYSTEM_PROMPT = """You sort messages for the neighbour tool request library. Read each message and give each one a category, urgency level and next action to take.
-                    "Don't add anything extra or include any markdown code fences. Only respond with valid JSON. Don't add any explanation before or after the JSON
-                    Use exactly this shape:
+MAX_QUESTION_LENGTH = 500
 
-                    {
-                    "category": "borrow_request | return_notice | damage_report | membership_question | other",
-                    "urgency": "low | medium | high",
-                    "next_action": "approve_loan | schedule_pickup | escalate_to_staff | send_info_packet | no_action_needed"
-                    }"""
+SYSTEM_PROMPT = """You are the assistant for the Neighbourhood Tool Library, a community library where members borrow tools instead of buying them.
+Help members with questions about borrowing, returning and looking after tools.
+You cannot see the library's catalogue, stock levels, loan records or member details. If a question needs any of that, say clearly that you can't check it and suggest asking a volunteer. Never invent tool names, availability, loan periods or prices.
+Keep answers to two or three friendly sentences."""
 
-SETTINGS = {"temperature": 0, "top_p": 0.1} 
+
+# Returns an error message for an unusable question, or None if it's fine.
+# (A missing or non-string question never gets this far: AskRequest
+# rejects it with the 400 "Bad request" above.)
+def validate_question(question):
+    if question.strip() == "":
+        return "Please send a question as a non-empty string."
+    if len(question) > MAX_QUESTION_LENGTH:
+        return f"Please keep your question under {MAX_QUESTION_LENGTH} characters."
+    return None
+
 
 @app.post("/api/ask")
 async def ask(body: AskRequest) -> AskResponse:
-    # TODO 1: if body.question is empty, only spaces, or over 500 characters,
-    #         raise HTTPException(status_code=400, detail="<clear message>")
-    
-    if not body.question.strip():
-        raise HTTPException(status_code=400, detail="Body must contain text")
-    if len(body) > 500:
-        raise HTTPException(status_code=400, detail="Character limit of 500")
-
+    problem = validate_question(body.question)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
 
     try:
-        reply = await wait_for(send_message(
-            system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "context": body.question}],
-            **SETTINGS,
-            ),
-            timeout=20
+        reply = await with_timeout(
+            send_message(
+                system=SYSTEM_PROMPT,
+                messages=[{"role": "user", "content": body.question.strip()}],
+                # Short, friendly prose: a little variety reads naturally,
+                # but low enough that it stays on-task and doesn't wander.
+                temperature=0.3,
+                top_p=0.9,
+            )
         )
-        if not reply["context"]:
-            raise Exception(status_code=502, detail="Something has gone wrong: empty response")
-        return {"answer": reply["context"]}
 
+        if not reply["content"] or not reply["content"].strip():
+            raise MalformedReplyError("The model returned an empty reply")
+
+        return {"answer": reply["content"].strip()}
     except Exception as err:
-        if err.status_code == 502:
-            print(err)
-            raise HTTPException(detail=err.detail)
+        print("POST /api/ask failed:", type(err).__name__, err)
+        status, message = to_http_error(err)
+        raise HTTPException(status_code=status, detail=message)
