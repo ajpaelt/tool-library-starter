@@ -7,7 +7,13 @@ import sys
 
 import httpx
 
-questions = [
+questions = ['Am I able to currently borrow the cordless drill?',
+            'Do you guys stock an angle grinder?',
+            'What job would I use a Rotoiller for?',
+            'When will the Rotoiller be avaible to borrow?',
+            'Can I borrow a saw?',
+            'What colour is the cordless drill',
+            'What catogary is the presure washer in?'
     # Paste your questions here, in the same order as eval-questions.md
 ]
 
