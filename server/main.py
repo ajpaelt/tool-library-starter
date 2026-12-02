@@ -11,10 +11,26 @@ from data.members import members
 from data.tools import tools
 from llm import send_message
 from llm_errors import MalformedReplyError, to_http_error, with_timeout
+from retrieval import build_store, store
+from contextlib import asynccontextmanager
+import time
 
 load_dotenv()
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app):
+
+    start = time.time()
+    build_store()
+    end = time.time()
+
+    duration = end - start
+
+    print(f"Embedded {len(store)} tools in {round(duration * 1000, 2) }ms")
+
+    yield
+
+app = FastAPI(lifespan=lifespan)
 
 
 class Tool(BaseModel):
@@ -68,6 +84,7 @@ class AskRequest(BaseModel):
 
 class AskResponse(BaseModel):
     answer: str
+
 
 
 # FastAPI responds 422 to an invalid request (e.g. a non-integer id) by

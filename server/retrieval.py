@@ -1,4 +1,7 @@
 import math
+import json
+from llm import embed
+from data.tools import tools
 
 def dot_product(a,b):
     total = 0
@@ -11,3 +14,25 @@ def magnitude(vector):
 
 def cosine_similarity(a, b):
     return dot_product(a,b) /(magnitude(a) * magnitude(b))
+
+def tool_to_text(tool):
+    return json.dumps(tool)
+
+# question = embed("something to dig up my vegetable patch")
+# name = embed(tools[14]["name"])
+# full = embed(tool_to_text(tools[14]))
+
+# print(cosine_similarity(question, name))
+# print(cosine_similarity(question, full))
+
+store = []
+
+def build_store():
+    store.clear()
+    for tool in tools:
+        tool_dict = {
+            "item": tool["name"],
+            "text": tool_to_text(tool),
+            "vector": embed(tool_to_text(tool))
+        }
+        store.append(tool_dict)
