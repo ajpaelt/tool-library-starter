@@ -1,11 +1,13 @@
 import time
 from contextlib import asynccontextmanager
 from datetime import date
+import asyncio
+import os
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 
 from data.loans import loans
@@ -14,6 +16,7 @@ from data.tools import tools
 from llm import send_message
 from llm_errors import MalformedReplyError, to_http_error, with_timeout
 from retrieval import build_store, retrieve, store, tool_to_context
+from llm import stream_message
 
 load_dotenv()
 
@@ -84,6 +87,14 @@ class AskRequest(BaseModel):
 
 class AskResponse(BaseModel):
     answer: str
+
+# Once the first chunk has gone, the 200 status can't be changed. So if the
+# stream fails part-way, we end it with this agreed marker instead.
+STREAM_ERROR = "\n[[stream-error]]"
+
+# Test hook: start the server with BREAK_STREAM_AFTER=3 to make every
+# answer fail after 3 chunks.
+BREAK_STREAM_AFTER = int(os.getenv("BREAK_STREAM_AFTER") or 0)
 
 
 # FastAPI responds 422 to an invalid request (e.g. a non-integer id) by
@@ -183,21 +194,54 @@ async def ask(body: AskRequest) -> AskResponse:
 
         records = "\n".join(tool_to_context(m["tool"]) for m in matches)
 
-        reply = await with_timeout(
-            send_message(
-                system=f"{SYSTEM_PROMPT}\n\nTool records:\n{records}",
-                messages=[{"role": "user", "content": question}],
-                # Answering from records is a consistency task: keep it low.
-                temperature=0.2,
-                top_p=0.9,
-            )
-        )
+        # reply = await with_timeout(
+        #     strea_message(
+        #         system=f"{SYSTEM_PROMPT}\n\nTool records:\n{records}",
+        #         messages=[{"role": "user", "content": question}],
+        #         # Answering from records is a consistency task: keep it low.
+        #         temperature=0.2,
+        #         top_p=0.9,
+        #     )
+        # )
 
-        if not reply["content"] or not reply["content"].strip():
-            raise MalformedReplyError("The model returned an empty reply")
+        # if not reply["content"] or not reply["content"].strip():
+        #     raise MalformedReplyError("The model returned an empty reply")
 
-        return {"answer": reply["content"].strip()}
+        # return {"answer": reply["content"].strip()}
+
+        tokens = stream_message(system=f"{SYSTEM_PROMPT}\n\nTool records:\n{records}", messages=[{"role": "user", "content": question}], temperature=0.2, top_p=0.9)
+
+        try:
+            first = await with_timeout(anext(tokens), 20)
+        except StopAsyncIteration:
+            # TODO 1: the model sent nothing at all: Day 2's empty-reply 502
+            raise MalformedReplyError
+
+
     except Exception as err:
         print("POST /api/ask failed:", type(err).__name__, err)
         status, message = to_http_error(err)
         raise HTTPException(status_code=status, detail=message)
+
+    async def rest():
+        try:
+            yield first
+            count = 1
+            async for token in tokens:
+                count += 1
+                if count > BREAK_STREAM_AFTER:
+                    break
+
+                yield token
+        except asyncio.CancelledError:
+            print("Client disconnected - stoppingthe stream.")
+            raise
+        except Exception as err:
+            yield STREAM_ERROR
+        finally:
+            await tokens.aclose()
+
+    return StreamingResponse(rest(), media_type="text/plain")
+
+
+
