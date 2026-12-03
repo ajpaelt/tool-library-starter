@@ -46,3 +46,11 @@ export interface LoansResponse {
 export interface ApiErrorBody {
   detail: string;
 }
+
+export interface ApiQuestionBody {
+  question: string;
+}
+
+export interface ApiResponseBody {
+  answer: string;
+}

@@ -2,7 +2,7 @@ import type { ApiErrorBody } from "../types";
 
 // Requests go to /api/... on the same origin; the Vite dev server forwards
 // them to the FastAPI server (see vite.config.ts).
-const BASE_URL = "";
+const BASE_URL = "/";
 
 export class ApiError extends Error {
   status: number;
