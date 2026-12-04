@@ -224,13 +224,15 @@ async def ask(body: AskRequest) -> Response:
         )
 
         tool_calls = first_reply.get("tool_calls")
-        if tool_calls:
-            call = tool_calls[0]  # one round trip max: only ever the first call
-            result = run_tool_call(call)  # the ONLY line where a function actually runs
-            print("[tool]", call["function"]["name"], call["function"]["arguments"], "->", result)
 
-            messages.append({"role": "assistant", "content": first_reply.get("content"), "tool_calls": [call]})
-            messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
+        if tool_calls:
+            for tool in tool_calls:
+                call = tool  # one round trip max: only ever the first call
+                result = run_tool_call(call)  # the ONLY line where a function actually runs
+                print("[tool]", call["function"]["name"], call["function"]["arguments"], "->", result)
+
+                messages.append({"role": "assistant", "content": first_reply.get("content"), "tool_calls": [call]})
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
 
         # Step 2 - the final answer, streamed. stream_message has no tools
         # parameter, so the model can't ask for a second call.
