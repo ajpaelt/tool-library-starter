@@ -1,6 +1,10 @@
 # server/retrieval.py
+# The Day 3 sprint end state, plus the Day 4 INJECTION_TEST switch in
+# build_store (Day 4 Task 5).
 import math
+import os
 
+from data.poisoned_tools import poisoned_tools
 from data.tools import tools
 from llm import embed
 
@@ -37,7 +41,7 @@ def tool_to_text(tool):
 # The line the model reads for one tool, built from the live tool dict
 # (not the stored text), so it reflects any change since startup.
 # Deliberately no due dates: loans change all the time, and they aren't in
-# the store. Day 4 gives the model a live lookup for those instead.
+# the store. Those come from today's lookup_tool, live.
 def tool_to_context(tool):
     return f"- {tool_to_text(tool)}"
 
@@ -51,8 +55,11 @@ store = []
 
 
 def build_store():
+    # Day 4 Task 5: start the server with INJECTION_TEST=on to add the
+    # poisoned record to the store. Never edit data/tools.py itself.
+    extra = poisoned_tools if os.getenv("INJECTION_TEST") == "on" else []
     store.clear()  # so calling it a second time rebuilds instead of duplicating
-    for tool in tools:
+    for tool in [*tools, *extra]:
         text = tool_to_text(tool)
         vector = embed(text)
         store.append({"tool": tool, "text": text, "vector": vector})
