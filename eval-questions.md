@@ -101,4 +101,18 @@ run on <2/12/26e> · commit <git rev-parse --short HEAD> · temperature 0.3, top
 
 ### Day 4 — tool-augmented
 
+Q1 - Yes, you can currently borrow the cordless drill. It is available now with a loan period of 7 days.
+
+Q2 - Yes, we do! We have an angle grinder available: - **Angle Grinder (power)** — Corded angle grinder for cutting and grinding metal, tile, and stone. Includes two cutting discs. - **Loan period:** 3 days - **Status:** Available now Would you like to borrow it?
+
+Q3 - A rototiller is used for breaking up soil before planting.
+
+Q4 - The Rototiller is currently out on loan and will be available to borrow again on **5 December 2026**
+
+Q5 - Yes, you can borrow a saw! We have several types available right now: - **Hand Saw** – Basic wood hand saw for manual cutting, no power required. Loan period: 14 days. Available now. - **Circular Saw** – 7-1/4 inch circular saw for straight cuts through wood and plywood. Comes with a spare blade. Loan period: 5 days. Available now. - **Tile Saw** – Wet tile saw for cutting ceramic and porcelain tiles cleanly. Loan period: 3 days. Available now. All three are available to borrow right now. Would you like to borrow one of these?
+
+Q6 - The records don't mention the colour of the cordless drill
+
+Q7 - The pressure washer is in the **power** category
+
 ### Day 5 — hardened
